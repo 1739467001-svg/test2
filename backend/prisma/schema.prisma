@@ -1,0 +1,137 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户角色枚举
+enum Role {
+  SUPERVISOR        // 督导老师
+  INSTRUCTOR        // 授课教师
+  ACADEMIC_SECRETARY // 教学秘书
+  SUPER_ADMIN       // 超级管理员
+}
+
+// 评价状态枚举
+enum SupervisionStatus {
+  PENDING   // 待评价
+  COMPLETED // 已完成
+}
+
+// 用户模型
+model User {
+  id        String    @id @default(cuid())
+  name      String    // 姓名
+  email     String    @unique
+  password  String    // 加密后的密码
+  role      Role      // 角色
+  collegeId String?   // 所属学院ID，教学秘书需要
+  college   College?  @relation(fields: [collegeId], references: [id])
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // 关系
+  supervisions         Supervision[] @relation("supervisor") // 作为督导发出的评价
+  receivedSupervisions Supervision[] @relation("instructor") // 作为教师收到的评价
+}
+
+// 学院模型
+model College {
+  id      String   @id @default(cuid())
+  name    String   @unique // 学院名称
+  users   User[]
+  courses Course[]
+}
+
+// 课程模型
+model Course {
+  id             String   @id @default(cuid())
+  academicYear   String   // 学年
+  semester       String   // 学期
+  name           String   // 课程名称
+  property       String   // 课程性质
+  location       String   // 教室名称
+  classNumber    String   // 班级编号
+  instructorName String   // 主讲教师姓名
+  campus         String   // 校区名称
+  dayOfWeek      Int      // 星期几 (1-7)
+  weekType       String   // 单双周 (ALL, ODD, EVEN)
+  weekPattern    String   // 自定义周次 (e.g., "1-8,10-16")
+  timeSlot       String   // 节次 (e.g., "1-2", "3-4")
+  studentMajor   String   // 学生专业
+  studentCount   Int      // 选中人数
+  collegeId      String
+  college        College  @relation(fields: [collegeId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  supervisions Supervision[]
+}
+
+// 听课记录/评价模型
+model Supervision {
+  id           String            @id @default(cuid())
+  supervisorId String
+  supervisor   User              @relation("supervisor", fields: [supervisorId], references: [id])
+  instructorId String?
+  instructor   User?             @relation("instructor", fields: [instructorId], references: [id])
+  courseId     String
+  course       Course            @relation(fields: [courseId], references: [id])
+  status       SupervisionStatus @default(PENDING) // 评价状态
+  submittedAt  DateTime?         // 提交时间
+  weekNumber   Int?              // 听课周次
+
+  // 量化评分
+  demeanorScore Int?   // 教师风范评分 (1-5)
+  studentScore  Int?   // 学生状态评分 (1-5)
+  contentScore  Int?   // 课程内容评分 (1-5)
+  processScore  Int?   // 教学过程评分 (1-5)
+  overallScore  Float? // 综合评分
+
+  // 常见问题 (存储问题ID数组)
+  commonProblemIds String[] // 常见问题ID列表
+
+  // 开放性建议
+  highlights  String? // 课程亮点
+  suggestions String? // 不足与建议
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 常见问题模型 (可配置)
+model CommonProblem {
+  id       String  @id @default(cuid())
+  content  String  @unique // 问题描述
+  category String  // 问题分类 (e.g., "教学内容", "教学方法")
+  isActive Boolean @default(true) // 是否启用
+}
+
+// 学期任务配置模型
+model SemesterTask {
+  id           String @id @default(cuid())
+  academicYear String
+  semester     String
+  taskCount    Int    // 任务数量
+
+  @@unique([academicYear, semester])
+}
+
+// 课表导入历史记录
+model ImportHistory {
+  id           String   @id @default(cuid())
+  operatorId   String   // 操作人ID
+  operatorName String   // 操作人姓名
+  fileName     String   // 导入文件名
+  totalCount   Int      // 总条数
+  successCount Int      // 成功条数
+  failureCount Int      // 失败条数
+  errorLog     String?  // 错误日志 (JSON格式)
+  createdAt    DateTime @default(now())
+}

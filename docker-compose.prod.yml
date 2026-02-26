@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  # 数据库服务
+  db:
+    image: postgres:14-alpine
+    container_name: university-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:-testuser}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-testpass}
+      POSTGRES_DB: ${DB_NAME:-testdb}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  # 后端服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: university-backend
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://${DB_USER:-testuser}:${DB_PASSWORD:-testpass}@db:5432/${DB_NAME:-testdb}?schema=public
+      APP_PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-your_jwt_secret_key}
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+
+  # 前端服务
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    container_name: university-frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
